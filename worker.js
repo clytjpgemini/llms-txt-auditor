@@ -138,7 +138,7 @@ function buildPaymentRequired(requestUrl, routeKey) {
   };
 }
 
-async function verifyAndSettleX402(request, routeKey) {
+async function verifyX402(request, routeKey) {
   const rawHeader = request.headers.get("PAYMENT-SIGNATURE") || request.headers.get("X-PAYMENT");
   const paymentRequired = buildPaymentRequired(request.url, routeKey);
   if (!rawHeader) {
@@ -169,7 +169,11 @@ async function verifyAndSettleX402(request, routeKey) {
       }),
     };
   }
-  const sRes = await fetch(`${FACILITATOR_URL}/settle`, { method: "POST", headers: { "Content-Type": "application/json" }, body });
+  return { ok: true, settleBody: body };
+}
+
+async function settleX402(settleBody) {
+  const sRes = await fetch(`${FACILITATOR_URL}/settle`, { method: "POST", headers: { "Content-Type": "application/json" }, body: settleBody });
   const sData = await sRes.json().catch(() => ({}));
   if (!sRes.ok || sData.success === false) {
     return { ok: false, response: jsonResponse({ error: "Payment settlement failed", details: sData }, 402) };
@@ -600,20 +604,19 @@ export default {
         return jsonResponse(await runAiReadinessAudit(d), 200, { "Cache-Control": "public, max-age=120" });
       }
       if (PAID_ROUTES[path]) {
-        const gate = await verifyAndSettleX402(request, path);
+        const gate = await verifyX402(request, path);
         if (!gate.ok) return gate.response;
+        let result;
         if (path === "/api/v1/audit") {
           const d = url.searchParams.get("domain");
           if (!d) return jsonResponse({ error: "Missing query parameter: domain" }, 400);
-          return jsonResponse(await runAiReadinessAudit(d), 200, { "PAYMENT-RESPONSE": gate.receiptHeader });
-        }
-        if (path === "/api/v1/generate-llms") {
+          result = await runAiReadinessAudit(d);
+        } else if (path === "/api/v1/generate-llms") {
           const d = url.searchParams.get("domain");
           if (!d) return jsonResponse({ error: "Missing query parameter: domain" }, 400);
           const rep = await runAiReadinessAudit(d);
-          return jsonResponse({ domain: rep.domain, llmsTxt: rep.generatedLlmsTxt, checkedAt: rep.checkedAt }, 200, { "PAYMENT-RESPONSE": gate.receiptHeader });
-        }
-        if (path === "/api/v1/bulk-audit") {
+          result = { domain: rep.domain, llmsTxt: rep.generatedLlmsTxt, checkedAt: rep.checkedAt };
+        } else if (path === "/api/v1/bulk-audit") {
           const body = await request.json().catch(() => ({}));
           const list = Array.isArray(body.domains) ? body.domains.slice(0, 10) : [];
           if (list.length === 0) return jsonResponse({ error: "Provide non-empty domains array (max 10)" }, 400);
@@ -627,8 +630,11 @@ export default {
               }
             })
           );
-          return jsonResponse({ count: results.length, checkedAt: new Date().toISOString(), results }, 200, { "PAYMENT-RESPONSE": gate.receiptHeader });
+          result = { count: results.length, checkedAt: new Date().toISOString(), results };
         }
+        const settled = await settleX402(gate.settleBody);
+        if (!settled.ok) return settled.response;
+        return jsonResponse(result, 200, { "PAYMENT-RESPONSE": settled.receiptHeader, "X-PAYMENT-RESPONSE": settled.receiptHeader });
       }
       return jsonResponse({ error: "Not found", home: `${origin}/` }, 404);
     } catch (err) {
