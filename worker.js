@@ -487,7 +487,7 @@ function renderHtml(origin, initialDomain = "") {
       <input id="dom" placeholder="Enter domain (e.g. cloudflare.com, stripe.com)" value="${safeInit}" required/>
       <button type="submit">Check AI Readiness</button>
     </form>
-    <p class="muted" style="margin:.6rem 0 0">Try: <a href="#" onclick="setAndRun('cloudflare.com');return false">cloudflare.com</a> · <a href="#" onclick="setAndRun('antigravity.google');return false">antigravity.google</a> · <a href="#" onclick="setAndRun('agentkit.clytjpgemini.workers.dev');return false">agentkit.clytjpgemini.workers.dev</a></p>
+    <p class="muted" style="margin:.6rem 0 0">Try: <a href="#" onclick="setAndRun('cloudflare.com');return false">cloudflare.com</a> · <a href="#" onclick="setAndRun('antigravity.google');return false">antigravity.google</a> · <a href="#" onclick="setAndRun('stripe.com');return false">stripe.com</a></p>
   </div>
 
   <div id="result"></div>
