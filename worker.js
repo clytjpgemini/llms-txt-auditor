@@ -44,8 +44,8 @@ function corsHeaders(extra = {}) {
   return {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, PAYMENT-SIGNATURE, X-PAYMENT",
-    "Access-Control-Expose-Headers": "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-PAYMENT-RESPONSE",
+    "Access-Control-Allow-Headers": "Content-Type, Accept, Mcp-Session-Id, PAYMENT-SIGNATURE, X-PAYMENT",
+    "Access-Control-Expose-Headers": "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-PAYMENT-RESPONSE, Mcp-Session-Id",
     ...extra,
   };
 }
@@ -562,6 +562,68 @@ function renderHtml(origin, initialDomain = "") {
 </html>`;
 }
 
+const MCP_TOOLS = [
+  {
+    name: "llmsready_audit",
+    description: "Audit any public domain for AI-readiness (GEO): checks /llms.txt, robots.txt AI bots (GPTBot, ClaudeBot, PerplexityBot), sitemap.xml, JSON-LD, OpenGraph, and token bloat.",
+    inputSchema: {
+      type: "object",
+      properties: { domain: { type: "string", description: "Public domain name, e.g. cloudflare.com" } },
+      required: ["domain"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "llmsready_generate_llms_txt",
+    description: "Auto-generate a ready-to-deploy /llms.txt draft for any public domain from its homepage metadata, links, and sitemap.",
+    inputSchema: {
+      type: "object",
+      properties: { domain: { type: "string", description: "Public domain name, e.g. example.com" } },
+      required: ["domain"],
+      additionalProperties: false,
+    },
+  },
+];
+
+async function handleMcp(request, origin) {
+  let msg;
+  try {
+    msg = await request.json();
+  } catch {
+    return jsonResponse({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400);
+  }
+  const id = msg.id ?? null;
+  const method = msg.method || "";
+  if (method === "initialize") {
+    return jsonResponse({
+      jsonrpc: "2.0",
+      id,
+      result: { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "llms-txt-auditor", version: VERSION } },
+    });
+  }
+  if (method === "notifications/initialized" || method === "ping") {
+    return jsonResponse({ jsonrpc: "2.0", id, result: {} });
+  }
+  if (method === "tools/list") {
+    return jsonResponse({ jsonrpc: "2.0", id, result: { tools: MCP_TOOLS } });
+  }
+  if (method === "tools/call") {
+    const name = msg.params?.name;
+    const args = msg.params?.arguments || {};
+    let payload;
+    if (name === "llmsready_audit") {
+      payload = await runAiReadinessAudit(args.domain);
+    } else if (name === "llmsready_generate_llms_txt") {
+      const rep = await runAiReadinessAudit(args.domain);
+      payload = { domain: rep.domain, llmsTxt: rep.generatedLlmsTxt, badgeUrl: `${origin}/badge?domain=${encodeURIComponent(rep.domain)}` };
+    } else {
+      return jsonResponse({ jsonrpc: "2.0", id, error: { code: -32601, message: `Unknown tool: ${name}` } }, 404);
+    }
+    return jsonResponse({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text: JSON.stringify(payload, null, 2) }] } });
+  }
+  return jsonResponse({ jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${method}` } }, 404);
+}
+
 export default {
   async fetch(request) {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders() });
@@ -578,6 +640,12 @@ export default {
       }
       if (path === "/health") {
         return jsonResponse({ status: "ok", service: "llmsready", version: VERSION, timestamp: new Date().toISOString() });
+      }
+      if (path === "/mcp.json" || path === "/.well-known/mcp.json") {
+        return jsonResponse({ name: "llms-txt-auditor", version: VERSION, transport: "streamable-http", endpoint: `${origin}/mcp`, tools: MCP_TOOLS });
+      }
+      if (path === "/mcp" && request.method === "POST") {
+        return await handleMcp(request, origin);
       }
       if (path === "/.well-known/x402" || path === "/.well-known/x402.json") {
         return jsonResponse({
