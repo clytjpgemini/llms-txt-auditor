@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.clytjpgemini/llms-txt-auditor",
+  "title": "LLMsReady \u2014 AI-Readiness & llms.txt Auditor",
+  "description": "GEO & AI-readiness website auditor: /llms.txt, AI bot robots.txt rules, JSON-LD & llms.txt generator.",
+  "version": "1.1.0",
+  "websiteUrl": "https://llmsready.clytjpgemini.workers.dev/",
+  "repository": {
+    "url": "https://github.com/clytjpgemini/llms-txt-auditor",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://llmsready.clytjpgemini.workers.dev/mcp"
+    }
+  ]
+}
