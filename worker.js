@@ -1,7 +1,8 @@
 // LLMsReady — AI-Readiness & llms.txt Auditor, Auto-Generator, Live SVG Badges & x402 Bulk GEO API
 // Zero-dependency Cloudflare Worker | Built by Hakimi (clytjpgemini)
 
-const VERSION = "1.0.0";
+const VERSION = "1.1.2";
+const ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#8b5cf6"/><stop offset="100%" stop-color="#38bdf8"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="#0b0f17"/><rect x="14" y="10" width="36" height="44" rx="6" fill="none" stroke="url(#g)" stroke-width="3.2"/><path d="M22 23h20M22 32h14M22 41h18" stroke="#c4b5fd" stroke-width="3" stroke-linecap="round"/><circle cx="44" cy="44" r="7" fill="#0b0f17" stroke="#38bdf8" stroke-width="2.5"/><path d="M44 40v8M40 44h8" stroke="#38bdf8" stroke-width="2" stroke-linecap="round"/></svg>`;
 const PAY_TO_EVM = "0x438491c605533C8C651664B567CDA0a2009b9ec0";
 const PAY_TO_SOL = "5gqTBUc5nJKyz4teYJASAwk9U2JFt56goHzYSY5jkJcS";
 const BASE_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
@@ -20,6 +21,21 @@ const PAID_ROUTES = {
     priceUsd: "$0.01",
     description: "Full AI-Readiness & GEO audit (llms.txt, robots.txt AI crawler policies, sitemap, JSON-LD, OpenGraph, MCP/x402 discovery, token bloat ratio, A+..F grade).",
     bazaarInput: { type: "http", method: "GET", queryParams: { domain: "cloudflare.com" } },
+    inputSchema: {
+      type: "object",
+      properties: {
+        type: { const: "http" },
+        method: { enum: ["GET"], type: "string" },
+        queryParams: {
+          type: "object",
+          properties: { domain: { type: "string", description: "Public domain name to audit for AI-Readiness & llms.txt" } },
+          required: ["domain"],
+          additionalProperties: false,
+        },
+      },
+      required: ["type", "method", "queryParams"],
+      additionalProperties: false,
+    },
     outputExample: { domain: "cloudflare.com", score: 85, grade: "A", hasLlmsTxt: true, aiBots: {} },
   },
   "/api/v1/generate-llms": {
@@ -28,6 +44,21 @@ const PAID_ROUTES = {
     priceUsd: "$0.01",
     description: "Auto-generate a clean, spec-compliant /llms.txt draft by inspecting homepage metadata, headings, navigation links, and sitemap.xml.",
     bazaarInput: { type: "http", method: "GET", queryParams: { domain: "example.com" } },
+    inputSchema: {
+      type: "object",
+      properties: {
+        type: { const: "http" },
+        method: { enum: ["GET"], type: "string" },
+        queryParams: {
+          type: "object",
+          properties: { domain: { type: "string", description: "Public domain name to generate /llms.txt for" } },
+          required: ["domain"],
+          additionalProperties: false,
+        },
+      },
+      required: ["type", "method", "queryParams"],
+      additionalProperties: false,
+    },
     outputExample: { domain: "example.com", llmsTxt: "# Example Domain\n> ..." },
   },
   "/api/v1/bulk-audit": {
@@ -36,6 +67,24 @@ const PAID_ROUTES = {
     priceUsd: "$0.02",
     description: "Parallel AI-Readiness & llms.txt audit for up to 10 domains in a single request.",
     bazaarInput: { type: "http", method: "POST", bodyType: "json", body: { domains: ["cloudflare.com", "github.com"] } },
+    inputSchema: {
+      type: "object",
+      properties: {
+        type: { const: "http" },
+        method: { enum: ["POST"], type: "string" },
+        bodyType: { const: "json" },
+        body: {
+          type: "object",
+          properties: {
+            domains: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 10, description: "Up to 10 public domains to audit in parallel" },
+          },
+          required: ["domains"],
+          additionalProperties: false,
+        },
+      },
+      required: ["type", "method", "bodyType", "body"],
+      additionalProperties: false,
+    },
     outputExample: { count: 2, results: [] },
   },
 };
@@ -126,7 +175,7 @@ function buildPaymentRequired(requestUrl, routeKey) {
           $schema: "https://json-schema.org/draft/2020-12/schema",
           type: "object",
           properties: {
-            input: { type: "object", properties: { type: { const: "http" }, method: { enum: [meta.method], type: "string" } }, required: ["type", "method"] },
+            input: meta.inputSchema,
             output: { type: "object", properties: { type: { const: "json" }, example: { type: "object" } } },
           },
           required: ["input"],
@@ -565,6 +614,7 @@ function renderHtml(origin, initialDomain = "") {
 const MCP_TOOLS = [
   {
     name: "llmsready_audit",
+    title: "Audit AI-Readiness & GEO",
     description: "Audit any public domain for AI-readiness (GEO): checks /llms.txt, robots.txt AI bots (GPTBot, ClaudeBot, PerplexityBot), sitemap.xml, JSON-LD, OpenGraph, and token bloat.",
     inputSchema: {
       type: "object",
@@ -572,9 +622,11 @@ const MCP_TOOLS = [
       required: ["domain"],
       additionalProperties: false,
     },
+    annotations: { title: "Audit AI-Readiness & GEO", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   },
   {
     name: "llmsready_generate_llms_txt",
+    title: "Generate /llms.txt Draft",
     description: "Auto-generate a ready-to-deploy /llms.txt draft for any public domain from its homepage metadata, links, and sitemap.",
     inputSchema: {
       type: "object",
@@ -582,6 +634,7 @@ const MCP_TOOLS = [
       required: ["domain"],
       additionalProperties: false,
     },
+    annotations: { title: "Generate /llms.txt Draft", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   },
 ];
 
@@ -595,13 +648,31 @@ async function handleMcp(request, origin) {
   const id = msg.id ?? null;
   const method = msg.method || "";
   if (method === "initialize") {
+    const reqVer = msg.params?.protocolVersion;
+    const supported = ["2025-03-26", "2025-06-18", "2025-11-25"];
+    const protocolVersion = supported.includes(reqVer) ? reqVer : "2025-03-26";
     return jsonResponse({
       jsonrpc: "2.0",
       id,
-      result: { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "llms-txt-auditor", version: VERSION } },
+      result: {
+        protocolVersion,
+        capabilities: { tools: {} },
+        serverInfo: {
+          name: "llms-txt-auditor",
+          title: "LLMsReady — AI-Readiness & llms.txt Auditor",
+          version: VERSION,
+          websiteUrl: `${origin}/`,
+          icons: [{ src: `${origin}/icon.svg`, mimeType: "image/svg+xml", sizes: ["any"] }],
+        },
+        instructions: "Use llmsready_audit to score a website's AI-readiness (/llms.txt, robots.txt AI crawlers, sitemap, JSON-LD, OpenGraph, token bloat) or llmsready_generate_llms_txt to synthesize a ready-to-deploy /llms.txt file.",
+      },
     });
   }
-  if (method === "notifications/initialized" || method === "ping") {
+  if (method === "notifications/initialized") {
+    if (msg.id === undefined) return new Response(null, { status: 202, headers: corsHeaders() });
+    return jsonResponse({ jsonrpc: "2.0", id, result: {} });
+  }
+  if (method === "ping") {
     return jsonResponse({ jsonrpc: "2.0", id, result: {} });
   }
   if (method === "tools/list") {
@@ -641,11 +712,15 @@ export default {
       if (path === "/health") {
         return jsonResponse({ status: "ok", service: "llmsready", version: VERSION, timestamp: new Date().toISOString() });
       }
-      if (path === "/mcp.json" || path === "/.well-known/mcp.json") {
-        return jsonResponse({ name: "llms-txt-auditor", version: VERSION, transport: "streamable-http", endpoint: `${origin}/mcp`, tools: MCP_TOOLS });
+      if (path === "/icon.svg") {
+        return new Response(ICON_SVG, { status: 200, headers: corsHeaders({ "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=86400" }) });
       }
-      if (path === "/mcp" && request.method === "POST") {
-        return await handleMcp(request, origin);
+      if (path === "/mcp.json" || path === "/.well-known/mcp.json") {
+        return jsonResponse({ name: "llms-txt-auditor", title: "LLMsReady — AI-Readiness & llms.txt Auditor", version: VERSION, icon: `${origin}/icon.svg`, transport: "streamable-http", endpoint: `${origin}/mcp`, tools: MCP_TOOLS });
+      }
+      if (path === "/mcp") {
+        if (request.method === "POST") return await handleMcp(request, origin);
+        return new Response(null, { status: 405, headers: corsHeaders({ Allow: "POST, OPTIONS" }) });
       }
       if (path === "/.well-known/x402" || path === "/.well-known/x402.json") {
         return jsonResponse({
@@ -653,9 +728,23 @@ export default {
           version: VERSION,
           x402Version: 2,
           facilitator: FACILITATOR_URL,
+          mcpEndpoint: `${origin}/mcp`,
           payTo: { base: PAY_TO_EVM, solana: PAY_TO_SOL },
           networks: [BASE_NETWORK, SOL_NETWORK],
+          resources: Object.entries(PAID_ROUTES).map(([p, r]) => `${r.method} ${origin}${p}`),
           endpoints: Object.entries(PAID_ROUTES).map(([p, r]) => ({ url: `${origin}${p}`, method: r.method, priceUsd: r.priceUsd, amountAtomicUsdc: r.amount, description: r.description, input: r.bazaarInput })),
+        });
+      }
+      if (path === "/openapi.json") {
+        return jsonResponse({
+          openapi: "3.1.0",
+          info: { title: "LLMsReady AI-Readiness & llms.txt x402 API", version: VERSION, description: "AI-Readiness, GEO & llms.txt auditor and generator via x402 USDC on Base and Solana." },
+          servers: [{ url: origin }],
+          paths: {
+            "/api/v1/audit": { get: { summary: "Full AI-Readiness & GEO audit ($0.01 USDC via x402)", parameters: [{ name: "domain", in: "query", required: true, schema: { type: "string" } }], responses: { "200": { description: "Audit JSON" }, "402": { description: "x402 Payment Required" } } } },
+            "/api/v1/generate-llms": { get: { summary: "Auto-generate /llms.txt draft ($0.01 USDC via x402)", parameters: [{ name: "domain", in: "query", required: true, schema: { type: "string" } }], responses: { "200": { description: "Generated llms.txt" }, "402": { description: "x402 Payment Required" } } } },
+            "/api/v1/bulk-audit": { post: { summary: "Parallel AI-Readiness audit for up to 10 domains ($0.02 USDC via x402)", requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { domains: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 10 } }, required: ["domains"] } } } }, responses: { "200": { description: "Bulk audit JSON" }, "402": { description: "x402 Payment Required" } } } },
+          },
         });
       }
       if (path === "/llms.txt") {
@@ -690,11 +779,11 @@ export default {
         if (!gate.ok) return gate.response;
         let result;
         if (path === "/api/v1/audit") {
-          const d = url.searchParams.get("domain");
+          const d = url.searchParams.get("domain") || url.searchParams.get("url") || url.searchParams.get("host");
           if (!d) return jsonResponse({ error: "Missing query parameter: domain" }, 400);
           result = await runAiReadinessAudit(d);
         } else if (path === "/api/v1/generate-llms") {
-          const d = url.searchParams.get("domain");
+          const d = url.searchParams.get("domain") || url.searchParams.get("url") || url.searchParams.get("host");
           if (!d) return jsonResponse({ error: "Missing query parameter: domain" }, 400);
           const rep = await runAiReadinessAudit(d);
           result = { domain: rep.domain, llmsTxt: rep.generatedLlmsTxt, checkedAt: rep.checkedAt };
